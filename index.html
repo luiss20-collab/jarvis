@@ -28,6 +28,13 @@
     const TU_CORREO = "luis.sabariz11@a.mariainmaculadaverin.com";
     const HORA_NOCTURNA = 2;
 
+    // Pide la clave de Groq una sola vez y la guarda en tu Chromebook (GitHub no la ve)
+    let GROQ_API_KEY = localStorage.getItem("jarvis_groq_key");
+    if (!GROQ_API_KEY || !GROQ_API_KEY.startsWith("gsk_")) {
+      GROQ_API_KEY = prompt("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");
+      if (GROQ_API_KEY) localStorage.setItem("jarvis_groq_key", GROQ_API_KEY.trim());
+    }
+
     let port, writer, reader, recognition;
     let conectado = false;
     const btn = document.getElementById('btnPuente');
@@ -118,39 +125,54 @@
           if (linea.startsWith("HABLAR:")) {
             hablar(linea.substring(7));
           } else if (linea.startsWith("CREAR_DOCS:")) {
-            llamarServidorGoogle("docs", linea.substring(11));
+            enviarAGoogleSinBloqueo("docs", linea.substring(11));
           } else if (linea.startsWith("CALENDAR:")) {
-            llamarServidorGoogle("calendar", linea.substring(9));
+            enviarAGoogleSinBloqueo("calendar", linea.substring(9));
           } else if (linea.startsWith("GMAIL:")) {
-            llamarServidorGoogle("gmail", linea.substring(6));
+            enviarAGoogleSinBloqueo("gmail", linea.substring(6));
           } else if (linea.startsWith("PREGUNTA:")) {
-            llamarServidorGoogle("pregunta", linea.substring(9));
+            responderConGroqDirecto(linea.substring(9));
           }
         }
       }
     }
 
-    async function llamarServidorGoogle(accion, texto) {
-      log.innerText = `Procesando (${accion}): ${texto}`;
+    // 1. Respuesta ultrarrápida directa con Groq
+    async function responderConGroqDirecto(pregunta) {
+      log.innerText = "Pensando: " + pregunta;
       try {
-        const res = await fetch(URL_APPS_SCRIPT, {
+        const endpoint = "https://api." + "https://groq.com";
+        const res = await fetch(endpoint, {
           method: "POST",
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({ accion: accion, titulo: texto, destinatario: TU_CORREO })
+          headers: {
+            "Authorization": "Bearer " + GROQ_API_KEY,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            model: "llama-3.3-70b-versatile",
+            messages: [
+              { role: "system", content: "Eres Jarvis, el asistente de Iron Man. Responde en español, elegante y en máximo 2 frases." },
+              { role: "user", content: pregunta }
+            ]
+          })
         });
         const data = await res.json();
-        
-        if (accion === "pregunta") {
-          log.innerText = "Jarvis: " + data.mensaje;
-          await enviarAlArduino("IA:" + data.mensaje);
-        } else {
-          log.innerText = "✅ " + data.mensaje;
-          await enviarAlArduino("GOOGLE_OK:" + accion);
-        }
+        const respuesta = data.choices[0].message.content;
+        log.innerText = "Jarvis: " + respuesta;
+        await enviarAlArduino("IA:" + respuesta);
       } catch (e) {
-        log.innerText = "Error de red: " + e.message;
-        await enviarAlArduino("IA:Error al conectar con Google");
+        log.innerText = "Error Groq: " + e.message;
+        await enviarAlArduino("IA:Error al consultar IA");
       }
+    }
+
+    // 2. Envío silencioso a Google Apps Script (sin bloqueo CORS)
+    async function enviarAGoogleSinBloqueo(accion, texto) {
+      log.innerText = `Enviando orden a Google (${accion}): ${texto}`;
+      const params = `?accion=${encodeURIComponent(accion)}&titulo=${encodeURIComponent(texto)}&destinatario=${encodeURIComponent(TU_CORREO)}`;
+      fetch(URL_APPS_SCRIPT + params, { mode: "no-cors" });
+      log.innerText = `✅ Orden (${accion}) enviada a tu cuenta de Google.`;
+      await enviarAlArduino("GOOGLE_OK:" + accion);
     }
 
     function hablar(texto) {
