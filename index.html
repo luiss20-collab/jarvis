@@ -15,7 +15,6 @@
   <div id="log">Esperando conexión con el núcleo Arduino...</div>
 
   <script>
-    const GROQ_API_KEY = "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";
     const URL_APPS_SCRIPT = "https://script.google.com/a/macros/a.mariainmaculadaverin.com/s/AKfycbyBcGLsAI3xDqt0Tu897obi7eh0raaa9TICBT2Vx9sbwZfoSIlztkxvS4NlXI9y4J9O/exec";
     const TU_CORREO = "luis.sabariz11@a.mariainmaculadaverin.com";
     const HORA_NOCTURNA = 2;
@@ -91,75 +90,38 @@
           if (linea.startsWith("HABLAR:")) {
             hablar(linea.substring(7));
           } else if (linea.startsWith("CREAR_DOCS:")) {
-            ejecutarGoogle("docs", linea.substring(11));
+            llamarServidorGoogle("docs", linea.substring(11));
           } else if (linea.startsWith("CALENDAR:")) {
-            ejecutarGoogle("calendar", linea.substring(9));
+            llamarServidorGoogle("calendar", linea.substring(9));
           } else if (linea.startsWith("GMAIL:")) {
-            ejecutarGoogle("gmail", linea.substring(6));
+            llamarServidorGoogle("gmail", linea.substring(6));
           } else if (linea.startsWith("PREGUNTA:")) {
-            responderRapido(linea.substring(9));
+            llamarServidorGoogle("pregunta", linea.substring(9));
           }
         }
       }
     }
 
-    async function llamarGroq(instruccion) {
-      const res = await fetch("https://groq.com", {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${GROQ_API_KEY}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          model: "llama-3.3-70b-versatile",
-          messages: [
-            { role: "system", content: "Eres Jarvis, el asistente de Iron Man. Responde en español, con tono elegante y eficiente." },
-            { role: "user", content: instruccion }
-          ]
-        })
-      });
-      if (!res.ok) throw new Error("Error HTTP " + res.status);
-      const data = await res.json();
-      return data.choices[0].message.content;
-    }
-
-    async function ejecutarGoogle(accion, texto) {
-      log.innerText = `Ejecutando en Google (${accion}): ${texto}`;
+    async function llamarServidorGoogle(accion, texto) {
+      log.innerText = `Procesando (${accion}): ${texto}`;
       try {
-        let payload = { accion: accion, titulo: texto, contenido: "", destinatario: TU_CORREO };
-
-        if (accion === "docs") {
-          payload.titulo = "Trabajo de Jarvis: " + texto.toUpperCase();
-          payload.contenido = await llamarGroq("Redacta un trabajo completo, bien estructurado con introducción, desarrollo y conclusión sobre: " + texto);
-        } else if (accion === "gmail") {
-          payload.titulo = "Nota rápida de Jarvis";
-          payload.contenido = texto;
-        }
-
-        await fetch(URL_APPS_SCRIPT, {
+        const res = await fetch(URL_APPS_SCRIPT, {
           method: "POST",
-          mode: "no-cors",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ accion: accion, titulo: texto, destinatario: TU_CORREO })
         });
-
-        log.innerText = `✅ Acción (${accion}) completada.`;
-        await enviarAlArduino("GOOGLE_OK:" + accion);
+        const data = await res.json();
+        
+        if (accion === "pregunta") {
+          log.innerText = "Jarvis: " + data.mensaje;
+          await enviarAlArduino("IA:" + data.mensaje);
+        } else {
+          log.innerText = "✅ " + data.mensaje;
+          await enviarAlArduino("GOOGLE_OK:" + accion);
+        }
       } catch (e) {
-        log.innerText = "Error: " + e.message;
-        hablar("Hubo un fallo al procesar la orden.");
-      }
-    }
-
-    async function responderRapido(pregunta) {
-      log.innerText = "Pensando: " + pregunta;
-      try {
-        const respuesta = await llamarGroq("Responde en máximo 2 frases cortas: " + pregunta);
-        log.innerText = "Jarvis: " + respuesta;
-        await enviarAlArduino("IA:" + respuesta);
-      } catch (e) {
-        log.innerText = "Fallo Groq: " + e.message;
-        await enviarAlArduino("IA:Error de conexion");
+        log.innerText = "Error de red: " + e.message;
+        await enviarAlArduino("IA:Error al conectar con Google");
       }
     }
 
