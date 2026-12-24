@@ -7,11 +7,20 @@
     body { background: #050505; color: #00f3ff; font-family: monospace; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; }
     button { background: #00f3ff; color: #000; border: none; padding: 15px 30px; font-size: 16px; font-weight: bold; border-radius: 6px; cursor: pointer; margin: 10px; }
     button:disabled { background: #222; color: #666; cursor: not-allowed; }
+    #panelTexto { display: flex; gap: 8px; margin-top: 15px; width: 85%; max-width: 500px; }
+    input { flex: 1; background: #111; color: #00f3ff; border: 1px solid #00f3ff; padding: 12px; font-size: 15px; font-family: monospace; border-radius: 6px; outline: none; }
+    #btnEnviar { padding: 12px 20px; margin: 0; }
     #log { margin-top: 20px; color: #0f0; font-size: 15px; text-align: center; max-width: 85%; white-space: pre-line; }
   </style>
 </head>
 <body>
   <button id="btnPuente">🔗 ACTIVAR PUENTE DE JARVIS</button>
+  
+  <div id="panelTexto">
+    <input type="text" id="inputOrden" placeholder="Escribe aquí tu orden para Jarvis..." disabled>
+    <button id="btnEnviar" disabled>ENVIAR</button>
+  </div>
+
   <div id="log">Esperando conexión con el núcleo Arduino...</div>
 
   <script>
@@ -22,12 +31,16 @@
     let port, writer, reader, recognition;
     let conectado = false;
     const btn = document.getElementById('btnPuente');
+    const inputOrden = document.getElementById('inputOrden');
+    const btnEnviar = document.getElementById('btnEnviar');
     const log = document.getElementById('log');
 
     navigator.serial.addEventListener('disconnect', () => {
       conectado = false;
       if (recognition) recognition.stop();
       btn.disabled = false;
+      inputOrden.disabled = true;
+      btnEnviar.disabled = true;
       btn.innerText = "🔗 ACTIVAR PUENTE DE JARVIS";
       log.innerText = "⚠️ Arduino desconectado. Sistema bloqueado.";
     });
@@ -47,8 +60,10 @@
 
         conectado = true;
         btn.disabled = true;
+        inputOrden.disabled = false;
+        btnEnviar.disabled = false;
         btn.innerText = "✅ PUENTE ACTIVO (Puedes abrir otra pestaña encima)";
-        log.innerText = "Escuchando... Di 'Jarvis' seguido de tu orden.";
+        log.innerText = "Escuchando por voz o texto... Escribe abajo o di 'Jarvis'.";
         
         escucharArduino();
         iniciarMicrofono();
@@ -58,6 +73,20 @@
       } catch (err) {
         log.innerText = "Error USB: " + err.message;
       }
+    });
+
+    // Enviar orden desde la barra de escritura (con botón o tecla Enter)
+    function enviarDesdeTeclado() {
+      const texto = inputOrden.value.trim();
+      if (!conectado || texto.length === 0) return;
+      log.innerText = "⌨️ Escrito: " + texto;
+      enviarAlArduino(texto);
+      inputOrden.value = "";
+    }
+
+    btnEnviar.addEventListener('click', enviarDesdeTeclado);
+    inputOrden.addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') enviarDesdeTeclado();
     });
 
     async function enviarAlArduino(texto) {
