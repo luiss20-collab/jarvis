@@ -1,4 +1,4 @@
-﻿const htmlLimpio = `<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8">
@@ -14,17 +14,14 @@
   <button id="btnPuente">🔗 ACTIVAR PUENTE DE JARVIS</button>
   <div id="log">Esperando conexión con el núcleo Arduino...</div>
 
-
   <script>
     const URL_APPS_SCRIPT = "PEGA_AQUI_TU_URL_DE_APPS_SCRIPT";
     const HORA_NOCTURNA = 2;
-
 
     let port, writer, reader, recognition;
     let conectado = false;
     const btn = document.getElementById('btnPuente');
     const log = document.getElementById('log');
-
 
     navigator.serial.addEventListener('disconnect', () => {
       conectado = false;
@@ -34,44 +31,39 @@
       log.innerText = "⚠️ Arduino desconectado. Sistema bloqueado.";
     });
 
-
     btn.addEventListener('click', async () => {
       try {
         port = await navigator.serial.requestPort();
         await port.open({ baudRate: 9600 });
 
-
         const encoder = new TextEncoderStream();
         encoder.readable.pipeTo(port.writable);
         writer = encoder.writable.getWriter();
-
 
         const decoder = new TextDecoderStream();
         port.readable.pipeTo(decoder.writable);
         reader = decoder.readable.getReader();
 
-
         conectado = true;
         btn.disabled = true;
         btn.innerText = "✅ PUENTE ACTIVO (Puedes minimizar esta ventana)";
-        log.innerText = "Escuchando... Di 'Jarvis' seguido de tu orden o pregunta.";
+        log.innerText = "Escuchando... Di 'Jarvis' seguido de tu orden.";
         
-        hablar("Núcleo conectado. Todos los sistemas listos.");
         escucharArduino();
         iniciarMicrofono();
         iniciarRelojNocturno();
+
+        setTimeout(() => { enviarAlArduino("CONECTADO_WEB"); }, 2000);
       } catch (err) {
         log.innerText = "Error USB: " + err.message;
       }
     });
 
-
     async function enviarAlArduino(texto) {
       if (!conectado || !writer) return;
-      const limpio = texto.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "");
-      await writer.write(limpio + "\\n");
+      const limpio = texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      await writer.write(limpio + "\n");
     }
-
 
     function iniciarRelojNocturno() {
       setInterval(() => {
@@ -83,16 +75,14 @@
       }, 45000);
     }
 
-
     async function escucharArduino() {
       let buffer = "";
       while (conectado) {
         const { value, done } = await reader.read();
         if (done) break;
         buffer += value;
-        let lineas = buffer.split("\\n");
+        let lineas = buffer.split("\n");
         buffer = lineas.pop();
-
 
         for (let linea of lineas) {
           linea = linea.trim();
@@ -107,12 +97,11 @@
       }
     }
 
-
     async function responderRapido(pregunta) {
       log.innerText = "Consultando red para el núcleo: " + pregunta;
       try {
         const prompt = encodeURIComponent("Responde en español muy breve (máximo 2 frases) como Jarvis de Iron Man: " + pregunta);
-        const res = await fetch(\`https://pollinations.ai{prompt}\`);
+        const res = await fetch(`https://pollinations.ai{prompt}`);
         const texto = await res.text();
         log.innerText = "Jarvis: " + texto;
         await enviarAlArduino("IA:" + texto);
@@ -121,12 +110,11 @@
       }
     }
 
-
     async function investigarYCrearDocs(tema) {
       log.innerText = "Investigando y redactando trabajo: " + tema;
       try {
         const prompt = encodeURIComponent("Redacta un trabajo completo, bien estructurado con introducción, desarrollo y conclusión en español sobre: " + tema);
-        const resIA = await fetch(\`https://pollinations.ai{prompt}\`);
+        const resIA = await fetch(`https://pollinations.ai{prompt}`);
         const textoRedactado = await resIA.text();
         
         if (URL_APPS_SCRIPT.startsWith("http")) {
@@ -148,14 +136,12 @@
       }
     }
 
-
     function hablar(texto) {
       window.speechSynthesis.cancel();
       const voz = new SpeechSynthesisUtterance(texto);
       voz.lang = 'es-ES';
       window.speechSynthesis.speak(voz);
     }
-
 
     function iniciarMicrofono() {
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -167,12 +153,10 @@
       recognition.lang = 'es-ES';
       recognition.continuous = true;
 
-
       recognition.onresult = (event) => {
         if (!conectado) return;
         const frase = event.results[event.results.length - 1][0].transcript.toLowerCase().trim();
         log.innerText = "🎤 Oído: " + frase;
-
 
         if (frase.includes("jarvis")) {
           const orden = frase.replace("jarvis", "").trim();
@@ -180,17 +164,10 @@
         }
       };
 
-
       recognition.onerror = (e) => { log.innerText = "⚠️ Error micrófono: " + e.error; };
       recognition.onend = () => { if (conectado) recognition.start(); };
       recognition.start();
     }
   </script>
 </body>
-</html>`;
-
-
-const enlace = document.createElement('a');
-enlace.href = URL.createObjectURL(new Blob([htmlLimpio], { type: 'text/html' }));
-enlace.download = 'index.html';
-enlace.click();
+</html>
