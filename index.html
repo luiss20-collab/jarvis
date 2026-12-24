@@ -16,6 +16,7 @@
 
   <script>
     const URL_APPS_SCRIPT = "PEGA_AQUI_TU_URL_DE_APPS_SCRIPT";
+    const TU_CORREO = "tu-correo@gmail.com"; // Pon tu correo aquí si quieres enviarte notas a ti mismo
     const HORA_NOCTURNA = 2;
 
     let port, writer, reader, recognition;
@@ -89,7 +90,11 @@
           if (linea.startsWith("HABLAR:")) {
             hablar(linea.substring(7));
           } else if (linea.startsWith("CREAR_DOCS:")) {
-            investigarYCrearDocs(linea.substring(11));
+            ejecutarGoogle("docs", linea.substring(11));
+          } else if (linea.startsWith("CALENDAR:")) {
+            ejecutarGoogle("calendar", linea.substring(9));
+          } else if (linea.startsWith("GMAIL:")) {
+            ejecutarGoogle("gmail", linea.substring(6));
           } else if (linea.startsWith("PREGUNTA:")) {
             responderRapido(linea.substring(9));
           }
@@ -97,8 +102,46 @@
       }
     }
 
+    async function ejecutarGoogle(accion, texto) {
+      log.innerText = `Ejecutando en Google (${accion}): ${texto}`;
+      try {
+        let payload = { accion: accion, titulo: texto, contenido: "", destinatario: TU_CORREO };
+
+        if (accion === "docs") {
+          const prompt = encodeURIComponent("Redacta un trabajo completo y estructurado en español sobre: " + texto);
+          const resIA = await fetch(`https://pollinations.ai{prompt}`);
+          payload.titulo = "Trabajo de Jarvis: " + texto.toUpperCase();
+          payload.contenido = await resIA.text();
+        } else if (accion === "gmail") {
+          payload.titulo = "Nota rápida de Jarvis";
+          payload.contenido = texto;
+        }
+
+        await fetch(URL_APPS_SCRIPT, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+
+        log.innerText = `✅ Acción (${accion}) completada en tu cuenta de Google.`;
+        await enviarAlArduino("GOOGLE_OK:" + accion);
+      } catch (e) {
+        log.innerText = "Error con Google: " + e.message;
+        hablar("Hubo un fallo al conectar con los servicios de Google.");
+      }
+    }
+
     async function responderRapido(pregunta) {
-      log.innerText = "Consultando red para el núcleo: " + pregunta;
+      log.innerText = "Consultando red: " + pregunta;
+      if (pregunta.includes("hora")) {
+        const ahora = new Date();
+        const min = ahora.getMinutes() < 10 ? "0" + ahora.getMinutes() : ahora.getMinutes();
+        const respHora = `Son las ${ahora.getHours()} y ${min}`;
+        log.innerText = "Jarvis: " + respHora;
+        await enviarAlArduino("IA:" + respHora);
+        return;
+      }
       try {
         const prompt = encodeURIComponent("Responde en español muy breve (máximo 2 frases) como Jarvis de Iron Man: " + pregunta);
         const res = await fetch(`https://pollinations.ai{prompt}`);
@@ -107,32 +150,6 @@
         await enviarAlArduino("IA:" + texto);
       } catch (e) {
         await enviarAlArduino("IA:Sin conexion a red");
-      }
-    }
-
-    async function investigarYCrearDocs(tema) {
-      log.innerText = "Investigando y redactando trabajo: " + tema;
-      try {
-        const prompt = encodeURIComponent("Redacta un trabajo completo, bien estructurado con introducción, desarrollo y conclusión en español sobre: " + tema);
-        const resIA = await fetch(`https://pollinations.ai{prompt}`);
-        const textoRedactado = await resIA.text();
-        
-        if (URL_APPS_SCRIPT.startsWith("http")) {
-          await fetch(URL_APPS_SCRIPT, {
-            method: "POST",
-            mode: "no-cors",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              titulo: "Trabajo de Jarvis: " + tema.toUpperCase(),
-              contenido: textoRedactado
-            })
-          });
-        }
-        log.innerText = "✅ Documento creado en tu Google Drive.";
-        await enviarAlArduino("DOCS_TERMINADO");
-      } catch (e) {
-        log.innerText = "Error creando documento: " + e.message;
-        hablar("Hubo un problema al guardar el documento.");
       }
     }
 
@@ -145,10 +162,6 @@
 
     function iniciarMicrofono() {
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SpeechRecognition) {
-        log.innerText = "❌ Este navegador no soporta reconocimiento de voz.";
-        return;
-      }
       recognition = new SpeechRecognition();
       recognition.lang = 'es-ES';
       recognition.continuous = true;
