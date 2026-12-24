@@ -25,7 +25,7 @@
 
   <script>
     const URL_APPS_SCRIPT = "https://script.google.com/a/macros/a.mariainmaculadaverin.com/s/AKfycbyBcGLsAI3xDqt0Tu897obi7eh0raaa9TICBT2Vx9sbwZfoSIlztkxvS4NlXI9y4J9O/exec";
-    const TU_CORREO = "sabarizgarridoluis@gmail.com";
+    const TU_CORREO = "luis.sabariz11@a.mariainmaculadaverin.com";
     const HORA_NOCTURNA = 2;
 
     let port, writer, reader, recognition;
@@ -75,7 +75,6 @@
       }
     });
 
-    // Enviar orden desde la barra de escritura (con botón o tecla Enter)
     function enviarDesdeTeclado() {
       const texto = inputOrden.value.trim();
       if (!conectado || texto.length === 0) return;
